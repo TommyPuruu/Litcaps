@@ -1,0 +1,11 @@
+.DS_Store
+._*
+local.env
+build.noindex/
+Tests/sim/
+Firmware/build/
+/Archivio/
+/Litcaps.app/
+# Temi e tasti salvati dall'app quando gira da questa cartella
+/Temi Litcaps*.json
+/Tasti Litcaps*.json

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleName</key><string>Litcaps</string>
+<key>CFBundleExecutable</key><string>Litcaps</string>
+<key>CFBundleIdentifier</key><string>local.litcaps.mac</string>
+<key>CFBundleIconFile</key><string>Litcaps</string>
+<key>CFBundleIconName</key><string>Litcaps</string>
+<key>SK61FirmwareVersion</key><string>@FIRMWARE@</string>
+<key>SK61FirmwareSHA256</key><string>@SHA@</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>1.0</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleDevelopmentRegion</key><string>it</string>
+<key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
+<key>LSMinimumSystemVersion</key><string>26.0</string>
+<key>NSHighResolutionCapable</key><true/>
+<key>NSHumanReadableCopyright</key><string>© 2026 TommyPuruu. Tutti i diritti riservati.</string>
+</dict></plist>
