@@ -69,7 +69,7 @@ struct Finestra: View {
     }
     private var stato: String {
         switch m.stato {
-        case .pronta(let v): v.compare("4.3", options: .numeric) == .orderedAscending ? "SK61 collegata. È disponibile un aggiornamento del firmware" : "SK61 collegata"
+        case .pronta(let v): v.compare("4.4", options: .numeric) == .orderedAscending ? "SK61 collegata. È disponibile un aggiornamento del firmware" : "SK61 collegata"
         case .cerco: "Ricerca della SK61…"
         case .assente: "SK61 non collegata"
         case .recupero: "SK61 in modalità di recupero"
@@ -100,12 +100,14 @@ struct Temi: View {
         ScrollView {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: 3), spacing: 10) {
                 ForEach(m.temiMiei) { t in
-                    casella(t.nome, tasti.map { Luce(schermo: t.colori[$0.riga][$0.colonna]) }, t.attivo(m.imp, m.colori), { m.applica(t) }) {
+                    casella(t.nome, m.ritratti[t.id]?.luci ?? [], t.attivo(m.imp, m.colori, m.fissi), { m.applica(t) }) {
                         Button { m.modificaTema(t) } label: { Image(systemName: "pencil").frame(width: 20, height: 18).contentShape(Rectangle()) }.help("Modifica").accessibilityLabel("Modifica \(t.nome)")
                         Button { m.daEliminare = t } label: { Image(systemName: "trash").frame(width: 20, height: 18).contentShape(Rectangle()) }.help("Elimina").accessibilityLabel("Elimina \(t.nome)")
                     }.contextMenu { comandi(t) }
                 }
-                ForEach(Tema.tutti) { t in casella(t.nome, m.miniature[t.nome] ?? [], t.attivo(m.imp, m.colori), { m.applica(t) }) { EmptyView() } }
+                ForEach(Tema.tutti) { t in casella(t.nome, m.miniature[t.nome] ?? [], t.attivo(m.imp, m.colori, m.fissi), { m.applica(t) }) {
+                    Button { m.personalizza(t) } label: { Image(systemName: "slider.horizontal.3").frame(width: 20, height: 18).contentShape(Rectangle()) }.help("Personalizza").accessibilityLabel("Personalizza \(t.nome)")
+                }.contextMenu { Button("Personalizza…") { m.personalizza(t) } } }
                 Button { m.nuovoTema() } label: {
                     VStack(spacing: 5) {
                         Color.clear.aspectRatio(15.6 / 5.6, contentMode: .fit)
@@ -152,8 +154,20 @@ struct Pennello: View {
                 ColorPicker("Altro colore", selection: $m.colore, supportsOpacity: false).labelsHidden()
             }
         }
-        LabeledContent("Fai clic o trascina sui tasti nel disegno") {
-            Button("Colora tutti") { m.colora(m.colore.rgb, Set(tasti.map(\.id))) }
+        if m.azioni.count > 1 {
+            Picker("Pennello", selection: Binding(get: { m.azioneVera }, set: { m.azione = $0 })) {
+                if m.azioni.contains(.colora) { Text("Colora").tag(Modello.Azione.colora) }
+                Text("Tieni fisso").tag(Modello.Azione.fissa); Text("Libera").tag(Modello.Azione.libera)
+            }.pickerStyle(.segmented)
+        }
+        LabeledContent {
+            if m.azioneVera == .colora { Button("Colora tutti") { m.colora(m.colore.rgb, Set(tasti.map(\.id))) } }
+            else { Button("Libera tutti") { m.fissi = Modello.nessuno }.disabled(m.fissi == Modello.nessuno) }
+        } label: {
+            Text("Fai clic o trascina sui tasti nel disegno")
+            if m.azioneVera == .fissa { Text("Questi tasti tengono il colore scelto, sopra a qualsiasi effetto.") }
+            else if m.azioneVera == .libera { Text("Questi tasti tornano a seguire l'effetto.") }
+            else if !m.conFissi { Text("Per tenere fissi alcuni tasti serve il firmware 4.4.") }
         }
     }
 }
@@ -162,11 +176,7 @@ struct EditorTema: View {
     @ObservedObject var m: Modello
     private var nome: Binding<String> { Binding(get: { m.bozza?.nome ?? "" }, set: { m.bozza?.nome = String($0.prefix(30)) }) }
     var body: some View {
-        Section { Pennello(m: m) }
-        Section {
-            TextField("Nome", text: nome)
-            Picker("Effetto", selection: $m.imp.modo) { Text("Fisso").tag(UInt8(1)); Text("Respiro").tag(UInt8(2)) }
-        } footer: {
+        Section { TextField("Nome", text: nome) } footer: {
             HStack {
                 if let t = m.temiMiei.first(where: { $0.id == m.bozza?.id }) { Button("Elimina tema…", role: .destructive) { m.daEliminare = t } }
                 Spacer()
@@ -174,13 +184,15 @@ struct EditorTema: View {
                 Button("Salva") { m.salvaTema() }.keyboardShortcut(.defaultAction).disabled(nome.wrappedValue.trimmingCharacters(in: .whitespaces).isEmpty)
             }.padding(.top, 8)
         }
+        Pannello(m: m, tema: true)
     }
 }
 
 struct Pannello: View {
     @ObservedObject var m: Modello
+    var tema = false // dentro l'editor di un tema
     var body: some View {
-        switch m.scheda ?? .temi {
+        switch tema ? .luci : m.scheda ?? .temi {
         case .temi: EmptyView()
         case .luci: luci
         case .scrittura: scrittura
@@ -192,31 +204,39 @@ struct Pannello: View {
     // MARK: Luci
     @ViewBuilder private var luci: some View {
         let modo = m.imp.modo
+        if tema, !(1...2).contains(modo) { Section("Tasti a colore fisso") { Pennello(m: m) } }
         Section {
             Picker("Effetto", selection: $m.imp.modo) {
-                voci(["Spento", "Colori dei tasti", "Respiro", "Ciclo di colori", "Onda", "Spirale", "Plasma", "Pioggia", "Stelle", "Fuoco", "Cometa", "Luna"])
+                voci(["Spento", "Colori dei tasti", "Respiro", "Ciclo di colori", "Onda", "Spirale", "Plasma", "Pioggia", "Stelle", "Fuoco", "Cometa", "Luna"] + (m.conFissi ? ["Equalizzatore", "Acquerello", "Gemme", "Vortici", "Cerchi"] : []))
             }
-            if modo != 0 { cursore("Luminosità", $m.imp.luminosita) }
+            if modo != 0 || m.fissi != Modello.nessuno { cursore("Luminosità", $m.imp.luminosita) }
             if modo > 1 { cursore("Velocità", $m.imp.velocita) }
-            if let n = [4: "Larghezza", 5: "Larghezza", 6: "Grandezza", 7: "Scia", 8: "Quantità", 9: "Altezza", 10: "Scia", 11: "Grandezza della luna"][Int(modo)] { cursore(n, $m.imp.larghezza) }
+            if let n = [4: "Larghezza", 5: "Larghezza", 6: "Grandezza", 7: "Scia", 8: "Quantità", 9: "Altezza", 10: "Scia", 11: "Grandezza della luna", 13: "Grandezza", 14: "Tempo su un colore", 15: "Larghezza", 16: "Spessore"][Int(modo)] { cursore(n, $m.imp.larghezza) }
             switch modo {
             case 4: Picker("Direzione", selection: $m.imp.direzione) { voci(["Destra", "Sinistra", "Basso", "Alto", "Dal centro", "Verso il centro"]) }
-            case 5: Picker("Direzione", selection: Binding(get: { m.imp.direzione & 1 }, set: { m.imp.direzione = $0 })) { voci(["Oraria", "Antioraria"]) }
+            case 12: Picker("Barre", selection: Binding(get: { m.imp.direzione > 2 ? UInt8(0) : m.imp.direzione }, set: { m.imp.direzione = $0 })) { voci(["Dal basso", "Dal centro", "A specchio"]) }
+            case 5, 15: Picker("Direzione", selection: Binding(get: { m.imp.direzione & 1 }, set: { m.imp.direzione = $0 })) { voci(["Oraria", "Antioraria"]) }
             case 7: Picker("Direzione", selection: Binding(get: { m.imp.direzione == 3 ? UInt8(3) : 2 }, set: { m.imp.direzione = $0 })) { Text("Basso").tag(UInt8(2)); Text("Alto").tag(UInt8(3)) }
             default: EmptyView()
             }
         }
         if modo > 2 {
             Section {
-                Picker("Colori", selection: $m.imp.dueColori) { Text(modo == 9 ? "Fiamma" : "Arcobaleno").tag(UInt8(0)); Text("Due colori").tag(UInt8(1)) }
+                Picker("Colori", selection: $m.imp.dueColori) { Text(modo == 9 ? "Fiamma" : modo == 12 ? "Verde, giallo, rosso" : "Arcobaleno").tag(UInt8(0)); Text("Due colori").tag(UInt8(1)) }
                 if m.imp.dueColori == 1 {
-                    let sfondo = (7...10).contains(modo)
-                    ColorPicker(modo == 9 ? "Base" : modo == 11 ? "Luna" : sfondo ? "Effetto" : "Primo", selection: colore(\.coloreA), supportsOpacity: false)
-                    ColorPicker(modo == 9 ? "Punta" : modo == 11 ? "Cielo" : sfondo ? "Sfondo" : "Secondo", selection: colore(\.coloreB), supportsOpacity: false)
+                    let sfondo = (7...10).contains(modo) || modo == 16
+                    ColorPicker(modo == 9 || modo == 12 ? "Base" : modo == 11 ? "Luna" : sfondo ? "Effetto" : "Primo", selection: colore(\.coloreA), supportsOpacity: false)
+                    ColorPicker(modo == 9 || modo == 12 ? "Punta" : modo == 11 ? "Cielo" : sfondo ? "Sfondo" : "Secondo", selection: colore(\.coloreB), supportsOpacity: false)
                 }
             }
         }
         if (1...2).contains(modo) { Section { Pennello(m: m) } }
+        else if m.conFissi, !tema {
+            Section {
+                Toggle(isOn: $m.scegliFissi) { Text("Scegli i tasti a colore fisso"); Text(m.fissi == Modello.nessuno ? "Per esempio W A S D sempre rossi, mentre il resto si muove." : "Tasti fissi: \(m.fissi.map(\.nonzeroBitCount).reduce(0, +)).") }
+                if m.scegliFissi { Pennello(m: m) }
+            }
+        }
     }
 
     // MARK: Scrittura

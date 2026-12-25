@@ -19,6 +19,7 @@ static const uint8_t g_angle[FX_ROWS][16] = {
 uint16_t fx_fb[FX_ROWS][16][3];
 static settings_t   g_cfg;
 static key_colors_t g_keys;
+static key_fixed_t  g_fixed;
 
 /* Effetti di scrittura */
 static uint16_t g_rows[FX_ROWS];
@@ -40,6 +41,15 @@ static uint32_t g_rng = 0x2545F491UL;
 static uint8_t  g_fire[FX_ROWS][16];
 static int32_t  g_moon_x, g_moon_y; /* centro della luna, in 1/256 di tasto */
 
+/* Equalizzatore */
+static uint8_t  g_eq_target[EQ_BANDS], g_eq_level[EQ_BANDS];
+static uint16_t g_eq_beat = 0;
+
+/* Cerchi: tre gocce che cadono a caso */
+#define RINGS 3
+typedef struct { uint8_t x, y, hue; uint16_t age; } ring_t;
+static ring_t g_ring[RINGS] = { { 60, 24, 0, 0 }, { 180, 56, 90, 21000 }, { 120, 40, 170, 42000 } };
+
 /* Avvio: aspetta che il Mac riconosca la tastiera (o 2 s) */
 enum { ANIM_WAITING, ANIM_RUNNING, ANIM_DONE };
 #define ANIM_END 320U
@@ -51,6 +61,7 @@ static bool     g_was_asleep = false;
 
 settings_t   *settings_raw(void)   { return &g_cfg; }
 key_colors_t *key_colors_raw(void) { return &g_keys; }
+key_fixed_t  *key_fixed_raw(void)  { return &g_fixed; }
 
 /* ---- Utilita' ---- */
 static uint8_t scale8(uint8_t v, uint8_t k) { return (uint8_t)(((uint16_t)v * (k + 1U)) >> 8); }
@@ -69,6 +80,14 @@ static uint8_t wave8(uint8_t t) {
 static uint32_t wave16(uint16_t t) {
     uint32_t f = t & 255U;
     return wave8((uint8_t)(t >> 8)) * (256U - f) + wave8((uint8_t)((t >> 8) + 1U)) * f;
+}
+/* Angolo di un punto, 256 = un giro: approssimato, ma senza salti */
+static uint8_t angle8(int16_t dx, int16_t dy) {
+    uint16_t ax = (uint16_t)((dx < 0) ? -dx : dx), ay = (uint16_t)((dy < 0) ? -dy : dy);
+    if (!ax && !ay) return 0;
+    uint8_t a = (ax >= ay) ? (uint8_t)(ay * 32U / ax) : (uint8_t)(64U - ax * 32U / ay);
+    if (dx < 0) a = (uint8_t)(128U - a);
+    return (dy < 0) ? (uint8_t)(0U - a) : a;
 }
 static uint8_t dist(uint8_t dx, uint8_t dy) {
     return clamp8((dx > dy) ? (uint32_t)dx + dy / 2U : (uint32_t)dy + dx / 2U);
@@ -144,6 +163,7 @@ void settings_defaults(void) {
     };
     g_cfg = def;
     for (uint8_t r = 0; r < FX_ROWS; r++) {
+        g_fixed[r] = 0;
         for (uint8_t c = 0; c < FX_COLS; c++) {
             g_keys[r][c][0] = g_keys[r][c][1] = g_keys[r][c][2] = 255; /* bianco */
             g_heat[r][c] = 0;
@@ -154,6 +174,7 @@ void settings_defaults(void) {
 }
 
 void settings_sanitize(void) {
+    for (uint8_t r = 0; r < FX_ROWS; r++) g_fixed[r] &= (1U << FX_COLS) - 1U;
     if (g_cfg.mode >= RGB_MODE_COUNT) g_cfg.mode = RGB_KEYS;
     if (g_cfg.typing >= TYPING_COUNT) g_cfg.typing = TYPING_NONE;
     if (g_cfg.startup >= START_COUNT) g_cfg.startup = START_NONE;
@@ -191,6 +212,30 @@ void fx_press(uint8_t row, uint8_t col) {
     g_next_press = (uint8_t)((g_next_press + 1U) % PRESSES);
 }
 
+/* Le barre salgono di scatto e scendono piano */
+static void eq_step(void) {
+    /* Tre animazioni che si alternano. In tutte ogni barra si muove per conto suo, come con la musica:
+     * ritmo con i bassi in primo piano, barre che oscillano ognuna a un tempo diverso, colpi che si spostano */
+    uint8_t scene = (uint8_t)((g_ph >> 16) % 3U), t = (uint8_t)(g_ph >> 5);
+    uint16_t before = g_eq_beat;
+    g_eq_beat = (uint16_t)(g_eq_beat + 4U + g_cfg.speed);
+    bool beat = (before >> 12) != (g_eq_beat >> 12), half = (before >> 11) != (g_eq_beat >> 11);
+    for (uint8_t b = 0; b < EQ_BANDS; b++) {
+        uint8_t *v = &g_eq_target[b];
+        if (scene == 1U) *v = (uint8_t)(30U + scale8(wave8((uint8_t)(t * (1U + (b * 5U & 3U)) + b * 89U)), 215));
+        else if (scene == 2U && half) *v = (uint8_t)(25U + scale8(rnd8(), (uint8_t)(90U + wave8((uint8_t)(b * 18U - (uint8_t)(g_ph >> 8))) / 2U)) + ((b ^ (g_eq_beat >> 11)) & 1U) * 25U);
+        else if (scene == 0U && (b < 4U ? beat : half)) *v = (b < 4U) ? (uint8_t)(160U + rnd8() % 90U) : (uint8_t)(190U - b * 9U + rnd8() % 60U - rnd8() / 3U);
+        else *v = (uint8_t)(*v - *v / 16U);
+    }
+    uint8_t fall = (uint8_t)(3U + g_cfg.speed / 24U);
+    for (uint8_t b = 0; b < EQ_BANDS; b++) {
+        uint8_t want = g_eq_target[b], now = g_eq_level[b];
+        if (want >= now) now = (uint8_t)(now + (want - now + 1U) / 2U);
+        else now = (now - want > fall) ? (uint8_t)(now - fall) : want;
+        g_eq_level[b] = now;
+    }
+}
+
 void fx_play_startup(uint32_t now_ms) {
     g_anim_ms = now_ms;
     g_anim = ANIM_RUNNING;
@@ -223,6 +268,16 @@ void fx_frame(uint32_t now_ms, const uint16_t rows[FX_ROWS], bool usb_ready, boo
     g_moon_x = 512 + (int32_t)((wave16((uint16_t)(g_ph >> 1)) * 11U) >> 8);
     g_moon_y = 200 + (int32_t)((wave16((uint16_t)(g_ph + 9000U)) * 2U) >> 8);
     g_p = startup_progress(now_ms, usb_ready, asleep);
+    if (g_cfg.mode == RGB_EQ) eq_step();
+    if (g_cfg.mode == RGB_RINGS) {
+        for (uint8_t i = 0; i < RINGS; i++) {
+            ring_t *p = &g_ring[i];
+            uint32_t age = (uint32_t)p->age + 60U + g_cfg.speed * 5U;
+            if (age <= 0xFFFFU) { p->age = (uint16_t)age; continue; }
+            p->age = 0; p->x = (uint8_t)(16U + rnd8() % 208U); p->y = (uint8_t)(8U + rnd8() % 64U);
+            p->hue = (uint8_t)(p->hue + 64U + rnd8() / 2U); /* sempre una tinta lontana dalla precedente */
+        }
+    }
     g_edge = (uint8_t)(8U + g_cfg.typing_size / 4U);
     g_edge_inv = (uint16_t)(65280U / g_edge);
 
@@ -386,6 +441,67 @@ static void background(uint8_t r, uint8_t led, uint8_t col, uint8_t px[3]) {
         }
         break;
     }
+    case RGB_EQ: {
+        static const uint8_t black[3] = { 0, 0, 0 };
+        bool mid = g_cfg.direction == EQ_CENTER;
+        uint8_t b = (g_cfg.direction == EQ_MIRROR) ? (uint8_t)(absdiff(x, 120) * EQ_BANDS / 120U) : (uint8_t)(x * EQ_BANDS / 240U);
+        if (b >= EQ_BANDS) b = EQ_BANDS - 1U; /* le posizioni senza LED hanno x = 0 */
+        uint8_t h = mid ? absdiff(r, 2) : (uint8_t)(4U - r), steps = mid ? 3U : 5U, c[3];
+        uint8_t t = (uint8_t)(h * 255U / (steps - 1U));
+        uint32_t top = (uint32_t)g_eq_level[b] * steps, from = h * 255U;
+        uint8_t v = (top > from) ? clamp8(top - from) : 0U;
+        if (h == 0U && v < 40U) v = 40U; /* la base resta sempre accesa */
+        if (g_cfg.two_colors) duo(c, (uint8_t)(255U - t));
+        else fx_hsv((uint8_t)(85U - t / 3U), 255, 255, c); /* verde, giallo, rosso */
+        mix(px, black, c, v);
+        break;
+    }
+    case RGB_WATERCOLOR: {
+        /* Macchie larghe che si deformano e si mescolano, con tinte a volte piene a volte pastello */
+        uint16_t bend = (uint16_t)(x + wave8((uint8_t)(y * 2U + (uint8_t)(g_ph >> 7))) / 2U);
+        uint8_t flow = wave8((uint8_t)(((bend * k) >> 6) - (uint8_t)(g_ph >> 8)));
+        uint8_t hue = (uint8_t)(((bend * k) >> 6) + flow / 2U + y + (uint8_t)(g_ph >> 8));
+        if (g_cfg.two_colors) duo(px, wave8(hue));
+        else fx_hsv(hue, (uint8_t)(255U - wave8((uint8_t)(y * 2U - bend + (uint8_t)(g_ph >> 7))) / 3U), 255, px);
+        break;
+    }
+    case RGB_GEMS: {
+        /* Ogni tasto resta su un colore, poi sfuma in un altro per conto suo */
+        uint32_t t = (g_ph * (2U + (hash & 3U)) >> 3) + hash * 97U;
+        uint8_t n = (uint8_t)(t >> 11), f = (uint8_t)(t >> 3), a[3], b[3];
+        uint8_t from = (uint8_t)(hash * 5U + n * 101U), hold = g_cfg.width / 2U;
+        if (f <= hold) { palette(from, px); break; } /* fermo: un colore solo da calcolare */
+        palette(from, a); palette((uint8_t)(from + 101U), b);
+        blend2(px, b, a, wave8((uint8_t)((f - hold) * 127U / (255U - hold))));
+        break;
+    }
+    case RGB_VORTEX: {
+        /* Due vortici speculari, che girano uno contro l'altro */
+        int16_t dx = (int16_t)(absdiff(x, 120) - 60), dy = (int16_t)(y - 40);
+        uint8_t d = dist(absdiff(absdiff(x, 120), 60), (uint8_t)(absdiff(y, 40) * 2U));
+        uint8_t a = angle8(dx, (int16_t)(dy * 2)), turn = (g_cfg.direction & 1U) ? (uint8_t)(0U - ph) : ph;
+        palette((uint8_t)(a + ((d * k) >> 5) - turn), px);
+        break;
+    }
+    case RGB_RINGS: {
+        static const uint8_t black[3] = { 0, 0, 0 };
+        uint8_t edge = (uint8_t)(12U + g_cfg.width / 8U), c[3], most = 0;
+        for (uint8_t i = 0; i < RINGS; i++) {
+            const ring_t *p = &g_ring[i];
+            uint8_t age = (uint8_t)(p->age >> 8), d = dist(absdiff(x, p->x), absdiff(y, p->y));
+            uint8_t gap = absdiff(d, (uint8_t)(age / 2U + age / 8U));
+            if (d > (uint8_t)(age / 2U + age / 8U)) gap = clamp8(gap * 2U); /* davanti netto, dietro la scia */
+            if (gap >= edge * 2U) continue;
+            uint8_t v = scale8((uint8_t)(255U - gap * 255U / (edge * 2U)), (age < 96U) ? 255U : (uint8_t)((255U - age) * 8U / 5U));
+            if (v > most) most = v;
+            if (g_cfg.two_colors || !v) continue;
+            fx_hsv((uint8_t)(p->hue + d / 3U), 255, 255, c);
+            mix(c, black, c, v);
+            for (uint8_t j = 0; j < 3; j++) px[j] = clamp8((uint32_t)px[j] + c[j]);
+        }
+        if (g_cfg.two_colors) duo(px, most);
+        break;
+    }
     default:
         break;
     }
@@ -497,9 +613,11 @@ void fx_render_row(uint8_t r) {
         uint8_t px[3] = { 0, 0, 0 };
         uint16_t *out = fx_fb[r][led];
         uint16_t v[3];
-        background(r, led, col, px);
+        bool fixed = (g_fixed[r] & (1U << col)) != 0;
+        if (fixed) { for (uint8_t i = 0; i < 3; i++) px[i] = g_keys[r][col][i]; }
+        else background(r, led, col, px);
         for (uint8_t i = 0; i < 3; i++) v[i] = (uint16_t)((uint16_t)px[i] * g_cfg.brightness);
-        typing(r, led, col, v);
+        if (!fixed) typing(r, led, col, v);
         startup(r, led, col, v);
         out[0] = v[0]; out[1] = v[1]; out[2] = v[2];
     }

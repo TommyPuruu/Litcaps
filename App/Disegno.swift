@@ -186,7 +186,7 @@ struct VistaTastiera: NSViewRepresentable {
     override func mouseDown(with e: NSEvent) { if let t = tasto(e) { tocca(t) } }
     override func mouseDragged(with e: NSEvent) { if m.pennello, let t = tasto(e) { tocca(t) } }
     fileprivate func tocca(_ t: Tasto) {
-        if m.pennello { m.colora(m.colore.rgb, [t.id]) }
+        if m.pennello { m.pennella([t.id]) }
         else if m.scheda == .tasti { m.annullaAttesa(); m.nuovo = ""; m.daCambiare = m.daCambiare == t.id ? nil : t.id }
         else { m.premi(t) }
     }

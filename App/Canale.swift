@@ -94,7 +94,7 @@ final class TastieraFinta: Trasporto {
     }
 }
 
-/// Comandi del firmware 4.2 (vedi via.c).
+/// Comandi del firmware (vedi via.c). I tasti fissi ci sono dalla 4.4.
 /// Usato solo dalla coda "sk61.canale", un pacchetto alla volta.
 struct Canale: @unchecked Sendable {
     let t: Trasporto
@@ -139,6 +139,10 @@ struct Canale: @unchecked Sendable {
             _ = try invia([0x23, UInt8(r), UInt8(c), UInt8(n)] + colori[c..<c+n].flatMap { [$0.r, $0.g, $0.b] })
         }
     }
+    /// Tasti a colore fisso: per ogni riga, un bit per colonna.
+    private func fissi(_ p: [UInt8]) throws -> [UInt16] { let r = try invia(p); return (0..<5).map { UInt16(r[2 + $0 * 2]) | UInt16(r[3 + $0 * 2]) << 8 } }
+    func leggiFissi() throws -> [UInt16] { try fissi([0x28]) }
+    @discardableResult func scriviFissi(_ f: [UInt16]) throws -> [UInt16] { try fissi([0x29, 0] + f.flatMap { [UInt8($0 & 0xFF), UInt8($0 >> 8)] }) }
     func provaAvvio() throws { _ = try invia([0x24]) }
     func iniziali() throws { _ = try invia([0x25]) }
 }

@@ -5,7 +5,8 @@
 #include "remap.h"
 
 #define STORAGE_MAGIC   0x534B3631UL /* "SK61" */
-#define STORAGE_VERSION 0x4D05U /* luci e poche opzioni: mai tasti premuti o macro */
+#define STORAGE_VERSION 0x4D06U /* luci e poche opzioni: mai tasti premuti o macro */
+#define STORAGE_V43     0x4D05U /* 4.2 e 4.3: uguale, senza i tasti a colore fisso in fondo */
 #define STORAGE_V41     0x4D04U /* 4.1: 29 impostazioni, poi i colori */
 #define STORAGE_V40     0x4D03U /* 4.0: 14 impostazioni, poi i colori */
 #define STORAGE_V37     0x4D02U /* formato della versione 3.7 */
@@ -18,6 +19,7 @@ typedef struct {
     settings_t   cfg;
     key_colors_t keys;
     key_map_t    map;
+    key_fixed_t  fixed;
 } sk61_nv_t;
 
 static sk61_nv_t g_nv_scratch;
@@ -45,7 +47,9 @@ static bool crc_ok(void *p, uint32_t len) {
 void storage_load(void) {
     spi_flash_read(STORAGE_SPI1_ADDR, (uint8_t *)&g_nv_scratch, sizeof(g_nv_scratch));
     if (g_nv_scratch.magic != STORAGE_MAGIC) return;
-    if (g_nv_scratch.version == STORAGE_VERSION && crc_ok(&g_nv_scratch, sizeof(g_nv_scratch))) {
+    bool same = g_nv_scratch.version == STORAGE_VERSION && crc_ok(&g_nv_scratch, sizeof(g_nv_scratch));
+    if (same || (g_nv_scratch.version == STORAGE_V43 && crc_ok(&g_nv_scratch, 392U))) {
+        if (same) memcpy(key_fixed_raw(), g_nv_scratch.fixed, sizeof(g_nv_scratch.fixed));
         memcpy(settings_raw(), &g_nv_scratch.cfg, sizeof(g_nv_scratch.cfg));
         memcpy(key_colors_raw(), g_nv_scratch.keys, sizeof(g_nv_scratch.keys));
         memcpy(key_map_raw(), g_nv_scratch.map, sizeof(g_nv_scratch.map));
@@ -88,6 +92,7 @@ void storage_save_now(void) {
     memcpy(&g_nv_scratch.cfg, settings_raw(), sizeof(g_nv_scratch.cfg));
     memcpy(g_nv_scratch.keys, key_colors_raw(), sizeof(g_nv_scratch.keys));
     memcpy(g_nv_scratch.map, key_map_raw(), sizeof(g_nv_scratch.map));
+    memcpy(g_nv_scratch.fixed, key_fixed_raw(), sizeof(g_nv_scratch.fixed));
     g_nv_scratch.crc16 = 0;
     g_nv_scratch.crc16 = calc_crc16((const uint8_t *)&g_nv_scratch, sizeof(g_nv_scratch));
 

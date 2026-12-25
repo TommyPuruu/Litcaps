@@ -11,7 +11,8 @@
 
 /* Luce di fondo */
 enum { RGB_OFF, RGB_KEYS, RGB_BREATHING, RGB_CYCLE, RGB_WAVE, RGB_SPIRAL, RGB_PLASMA,
-       RGB_RAIN, RGB_STARS, RGB_FIRE, RGB_COMET, RGB_MOON, RGB_MODE_COUNT };
+       RGB_RAIN, RGB_STARS, RGB_FIRE, RGB_COMET, RGB_MOON, RGB_EQ,
+       RGB_WATERCOLOR, RGB_GEMS, RGB_VORTEX, RGB_RINGS, RGB_MODE_COUNT };
 /* Effetto quando si scrive, sopra la luce di fondo */
 enum { TYPING_NONE, TYPING_GLOW, TYPING_RIPPLE, TYPING_SPLASH, TYPING_CROSS, TYPING_LASER,
        TYPING_HEATMAP, TYPING_DARK, TYPING_COUNT };
@@ -24,6 +25,9 @@ enum { STARTC_THEME, STARTC_NONE, STARTC_CUSTOM, STARTC_COUNT };
 enum { ARROWS_OFF, ARROWS_SHIFT, ARROWS_MINUS, ARROWS_COUNT };
 /* Direzione delle onde */
 enum { DIR_RIGHT, DIR_LEFT, DIR_DOWN, DIR_UP, DIR_OUT, DIR_IN, DIR_COUNT };
+/* Equalizzatore: la stessa impostazione dice da dove partono le barre */
+enum { EQ_BOTTOM, EQ_CENTER, EQ_MIRROR };
+#define EQ_BANDS 14
 /* Fila in alto: normale, invertita con i simboli su Shift, sempre invertita */
 enum { TOP_NORMAL, TOP_SWAP, TOP_SWAP_ALWAYS, TOP_COUNT };
 
@@ -57,12 +61,15 @@ typedef struct {
 } settings_t;
 
 typedef uint8_t key_colors_t[FX_ROWS][FX_COLS][3];
+/* Un bit per colonna: quel tasto tiene il suo colore, qualunque sia l'effetto */
+typedef uint16_t key_fixed_t[FX_ROWS];
 
 /* [riga][LED 1..14][R,G,B], gia' moltiplicati per la luminosita' (max 65025) */
 extern uint16_t fx_fb[FX_ROWS][16][3];
 
 settings_t   *settings_raw(void);
 key_colors_t *key_colors_raw(void);
+key_fixed_t  *key_fixed_raw(void);
 void settings_defaults(void);
 void settings_sanitize(void); /* corregge i valori fuori intervallo */
 

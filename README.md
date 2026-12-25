@@ -15,12 +15,12 @@
 Scritta in Swift, con SwiftUI e Core Animation; il firmware è in C. Niente account, internet o telemetria.
 
 <p align="center">
-  <img src="Docs/temi.png" width="820" alt="Pagina Temi: disegno della tastiera con Purple Moon e miniature dei temi">
+  <img src="Docs/temi.png" width="820" alt="Pagina Temi: un tema personale con W A S D a colore fisso e le miniature dei temi">
 </p>
 
 | Luci | Scrittura |
 | :---: | :---: |
-| <img src="Docs/luci.png" width="440" alt="Effetto Spirale con luminosità, velocità, larghezza e colori"> | <img src="Docs/scrittura.png" width="440" alt="Effetto Onda mentre si scrive, aspetto chiaro"> |
+| <img src="Docs/luci.png" width="440" alt="Effetto Equalizzatore con luminosità, velocità, barre e colori"> | <img src="Docs/scrittura.png" width="440" alt="Effetto Onda mentre si scrive, aspetto chiaro"> |
 
 <p align="center">
   <img src="Docs/tasti.png" width="620" alt="Pagina Tasti: caratteri personalizzati, configurazioni salvate e tasti freccia">
@@ -34,11 +34,12 @@ Scritta in Swift, con SwiftUI e Core Animation; il firmware è in C. Niente acco
 ## Funzionalità
 
 ### Temi
-- **9 temi pronti**, tra cui Purple Moon, Aurora, Oceano, Camino e Notte stellata, con miniature che mostrano i colori veri dell'effetto.
-- **Temi personali:** si sceglie un colore e si trascina sui tasti del disegno. Si possono modificare ed eliminare.
+- **18 temi pronti**, tra cui Purple Moon, Aurora, Equalizzatore, Acquerello, Gemme e Vortici, con miniature che mostrano i colori veri dell'effetto.
+- **Temi personali:** si parte da un tema pronto o da zero, con qualsiasi effetto. Si possono modificare ed eliminare.
+- **Tasti a colore fisso:** in ogni tema si scelgono i tasti che tengono il loro colore (per esempio W A S D), mentre gli altri si muovono.
 
 ### Luci
-- **11 effetti:** colori dei tasti, respiro, ciclo, onda, spirale, plasma, pioggia, stelle, fuoco, cometa e luna, con luminosità, velocità, dimensione, direzione e colori.
+- **16 effetti:** colori dei tasti, respiro, ciclo, onda, spirale, plasma, pioggia, stelle, fuoco, cometa, luna, equalizzatore, acquerello, gemme, vortici e cerchi, con luminosità, velocità, dimensione, direzione e colori.
 - **7 effetti di scrittura:** luce, onda, macchia, croce, laser, mappa di calore e ombra, con luminosità separata.
 - **6 animazioni di accensione**, con i colori del tema, nessun colore o un colore a scelta.
 
@@ -132,13 +133,14 @@ Serve Xcode 26 o successivo.
 
 ```bash
 ./build.sh       # crea Litcaps.app
-./test.sh        # 171 controlli sul firmware e 56 sull'app, senza tastiera
+./test.sh        # 183 controlli sul firmware e 66 sull'app, senza tastiera
 ./make-dmg.sh    # crea Litcaps.dmg accanto alla cartella
 ```
 
 Il firmware è già compilato in `Firmware/bin`. Per rifarlo servono `nds32le-elf-gcc` (usato GCC 15.2.0) e `./Firmware/compila.sh`, con il percorso del compilatore in `local.env`.
 
 ## Limiti noti
+- Il firmware 4.4 è stato provato con una tastiera simulata, non ancora su una SK61 vera.
 - L'aggiornamento dal pulsante dell'app è stato provato con una tastiera simulata; lo stesso caricatore, da riga di comando, su una SK61 vera.
 - I caratteri sono quelli del layout italiano.
 - macOS tiene il blocco maiuscole separato per ogni tastiera: attivarlo sulla SK61 non accende la spia di quella del Mac.

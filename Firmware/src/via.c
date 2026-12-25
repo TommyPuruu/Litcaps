@@ -9,6 +9,7 @@
  * Dal computer si puo':
  *   - leggere versione e tempo di accensione;
  *   - leggere e cambiare luci, animazioni, fila in alto e attesa del blocco maiuscole;
+ *   - tenere fisso il colore di alcuni tasti;
  *   - assegnare a un tasto un altro carattere, SOLO con i due Shift premuti sulla tastiera;
  *   - chiedere l'aggiornamento, accettato SOLO con i due Shift + Fn premuti sulla tastiera.
  * Non si possono leggere i tasti premuti, creare sequenze o scorciatoie. */
@@ -24,6 +25,8 @@ enum {
     CMD_DEFAULTS   = 0x25, /* torna alle impostazioni iniziali */
     CMD_MAP_GET    = 0x26, /* riga -> [4..] 14 tasti da 2 byte */
     CMD_MAP_SET    = 0x27, /* riga, [4..] tasti -> [2] = 1 accettato, 0 servono i due Shift */
+    CMD_FIXED_GET  = 0x28, /* -> [2..] 5 righe da 2 byte, un bit per colonna */
+    CMD_FIXED_SET  = 0x29, /* [2..] come sopra -> valori accettati */
     CMD_REFUSED    = 0xFF,
 };
 #define CFG_FORMAT 3U    /* cambia se cambia settings_t */
@@ -79,8 +82,8 @@ void via_process_packet(uint8_t data[RAW_EPSIZE]) {
         data[5] = (uint8_t)up;
     } else if (cmd == CMD_INFO && arg == 0x04) {
         data[1] = arg;
-        data[4] = 4; /* versione 4.3 */
-        data[5] = 3;
+        data[4] = 4; /* versione 4.4 */
+        data[5] = 4;
     } else if (cmd == CMD_BOOTLOADER) {
         if (unlock_keys_held()) {
             storage_flush_if_dirty();
@@ -110,6 +113,13 @@ void via_process_packet(uint8_t data[RAW_EPSIZE]) {
         if (cmd == CMD_MAP_SET) data[2] = set_map_row(arg, &in[4]) ? 1U : 0U;
         data[1] = arg;
         memcpy(&data[4], (*key_map_raw())[arg], sizeof(uint16_t) * MATRIX_COLS);
+    } else if (cmd == CMD_FIXED_GET || cmd == CMD_FIXED_SET) {
+        if (cmd == CMD_FIXED_SET) {
+            memcpy(*key_fixed_raw(), &in[2], sizeof(key_fixed_t));
+            settings_sanitize();
+            storage_mark_dirty();
+        }
+        memcpy(&data[2], *key_fixed_raw(), sizeof(key_fixed_t));
     } else if (cmd == CMD_PLAY) {
         rgb_play_startup();
     } else if (cmd == CMD_DEFAULTS) {

@@ -8,7 +8,7 @@ import SwiftUI
     _ = NSApplication.shared; setvbuf(stdout, nil, _IONBF, 0)
     guard let s = valore("--simula"), let diretto = try? Canale(t: TastieraFinta(s)) else { print("serve --simula"); return 1 }
     do {
-        T(try diretto.versione() == "4.3", "versione letta")
+        T(try diretto.versione() == "4.4", "versione letta")
         T(try diretto.leggi() == Impostazioni(), "impostazioni iniziali uguali nell'app e nel firmware")
         var i = Impostazioni(); i.modo = 4; i.luminosita = 200; i.velocita = 7; i.scrittura = 2; i.coloreScrittura = RGB(r: 1, g: 2, b: 3)
         i.coloreBlocco = RGB(r: 250, g: 5, b: 6); i.avvio = 5; i.avvioRisveglio = 1; i.filaInAlto = 2; i.attesaBlocco = 40; i.luminositaEffetti = 17
@@ -81,6 +81,24 @@ import SwiftUI
         for f in (try? FileManager.default.contentsOfDirectory(at: cartella, includingPropertiesForKeys: nil)) ?? [] where f.lastPathComponent.hasPrefix(nome) { try? FileManager.default.removeItem(at: f) }
         m.iniziali()
     }
+    do { // tasti a colore fisso
+        let wasd = [16, 29, 30, 31]; let rosso = RGB(r: 255, g: 0, b: 0)
+        m.scheda = .temi; m.personalizza(Tema.tutti[2]); T(m.pennello && m.imp.modo == 6 && m.azioneVera == .fissa && m.bozza?.nome == "Il mio Aurora", "personalizza: parte dal tema pronto")
+        m.colore = Color(rosso); for id in wasd { m.pennella([id]) }; aspetta(0.4)
+        T(wasd.allSatisfy(m.fisso) && !m.fisso(0) && m.imp.modo == 6, "tasti fissati senza cambiare effetto")
+        var visto = false; m.canaleProva { visto = (try? $0.leggiFissi()) == m.fissi && (try? $0.leggiTasti())?[2][1] == rosso }; T(visto, "tasti fissi e colori arrivati alla tastiera")
+        var fermi = true, muove = false; let q = tasti.first { $0.id == 5 }!, w = tasti.first { $0.id == 29 }!, prima = m.anteprima.luce(q)
+        for _ in 0..<40 { aspetta(0.02); m.anteprima.avanza(Date(), m.righePremute); let l = m.anteprima.luce(w); fermi = fermi && l.r > 0.3 && l.g == 0 && l.b == 0; muove = muove || m.anteprima.luce(q) != prima }
+        T(fermi && muove, "nel disegno i tasti fissi restano rossi, gli altri si muovono")
+        m.azione = .libera; m.pennella([16]); T(!m.fisso(16) && m.fisso(29), "libera un tasto")
+        m.salvaTema(); let t = m.temiMiei[0]; T(m.archivio.leggi().first == t && t.fissi == m.fissi && m.ritratti[t.id]?.luci.count == 61, "tema con tasti fissi salvato, con miniatura")
+        m.applica(Tema.tutti[3]); aspetta(0.3); T(m.fissi == Modello.nessuno && !t.attivo(m.imp, m.colori, m.fissi), "un tema pronto toglie i tasti fissi")
+        m.applica(t); aspetta(0.4); m.canaleProva { visto = (try? $0.leggiFissi()) == t.fissi && (try? $0.leggi())?.coloreA == Impostazioni(t.impostazioni).coloreA }; T(visto && t.attivo(m.imp, m.colori, m.fissi), "tema riapplicato: effetto, colori e tasti fissi")
+        let vecchio = #"[{"id":"\#(UUID().uuidString)","nome":"Vecchio","impostazioni":[1\#(String(repeating: ",9", count: 33))],"tasti":[7\#(String(repeating: ",7", count: 209))]}]"#
+        T((try? JSONDecoder().decode([TemaPersonale].self, from: Data(vecchio.utf8)))?.first?.valido == true, "i temi salvati con la 1.0 si aprono ancora")
+        m.eliminaTema(t); m.azione = .colora
+        let stato = m.stato, imp = m.imp; m.stato = .pronta("4.3"); m.applica(Tema.tutti.first { $0.nome == "Vortici" }!); T(m.faseFirmware == .scelta && m.imp == imp, "firmware vecchio: propone l'aggiornamento invece di sbagliare effetto"); m.faseFirmware = nil; m.stato = stato
+    }
     if valore("--caricatore") != nil { // aggiornamento con un caricatore finto: MODO decide come va
         T(FirmwareIncluso.dellApp?.integro == true, "firmware incluso integro")
         func giro(_ modo: String, _ s: Double) -> [FaseFirmware] {
@@ -149,7 +167,7 @@ import SwiftUI
 /// Disegna la finestra vera, con barra laterale e barra strumenti, in chiaro e in scuro.
 @MainActor func foto(_ cartella: String) {
     let app = NSApplication.shared; app.setActivationPolicy(.accessory)
-    let m = Modello(cerca: false); m.stato = .pronta("4.3"); m.imp.luminosita = 200; m.imp.luminositaEffetti = 255
+    let m = Modello(cerca: false); m.stato = .pronta("4.4"); m.imp.luminosita = 200; m.imp.luminositaEffetti = 255
     let w = NSWindow(contentViewController: NSHostingController(rootView: Finestra(m: m)))
     w.styleMask = [.titled, .closable, .miniaturizable, .fullSizeContentView]; w.toolbarStyle = .unified; w.setFrameOrigin(NSPoint(x: 60, y: 60)); w.orderFrontRegardless()
     func aspetta(_ s: Double) { let f = Date().addingTimeInterval(s); while Date() < f { if let e = app.nextEvent(matching: .any, until: Date().addingTimeInterval(0.02), inMode: .default, dequeue: true) { app.sendEvent(e) } } }
@@ -174,6 +192,13 @@ import SwiftUI
     var fisso = m.imp; fisso.modo = 1
     m.temiMiei = [TemaPersonale(nome: "Tramonto", fisso, striscia)]
     scatta("8", .temi, scuro: false) { m.applica(m.temiMiei[0]) }
+    let miei = m.temiMiei; m.temiMiei = []; scatta("20", .temi) { m.applica(Tema.tutti.first { $0.nome == "Equalizzatore neon" }!) }
+    scatta("21", .luci, scuro: false)
+    scatta("22", .temi) { m.personalizza(Tema.tutti.first { $0.nome == "Acquerello" }!); m.azione = .fissa; m.colore = Color(RGB(r: 255, g: 0, b: 0)); for i in [16, 29, 30, 31] { m.pennella([i]) } }
+    m.annullaTema(); scatta("23", .luci) { m.scegliFissi = true }; m.scegliFissi = false; m.temiMiei = miei
+    let prove = NSHostingView(rootView: LazyVGrid(columns: Array(repeating: GridItem(.fixed(230)), count: 3)) { ForEach(Tema.tutti) { t in VStack { Miniatura(luci: m.miniature[t.nome]!); Text(t.nome) } } }.padding().background(.background))
+    prove.frame = NSRect(origin: .zero, size: prove.fittingSize); prove.layoutSubtreeIfNeeded()
+    if let b = prove.bitmapImageRepForCachingDisplay(in: prove.bounds) { prove.cacheDisplay(in: prove.bounds, to: b); try? b.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: cartella + "/temi.png")) }
     m.faseFirmware = .attesa; scatta("10", .temi) { }
     let foglio = NSHostingView(rootView: HStack { ForEach(0..<4) { n in let f = Modello(cerca: false); let _ = (f.stato = .pronta("4.2"), f.faseFirmware = [FaseFirmware.scelta, .attesa, .scrittura(0.6), .fatto][n]); FoglioFirmware(m: f) } }.background(.background))
     foglio.appearance = NSAppearance(named: .aqua); foglio.frame = NSRect(origin: .zero, size: foglio.fittingSize); foglio.layoutSubtreeIfNeeded()
@@ -185,9 +210,11 @@ import SwiftUI
 /// Dati di esempio per le schermate del README (solo con la tastiera simulata, dove nulla viene salvato).
 @MainActor func mostraEsempi(_ m: Modello) {
     guard valore("--simula") != nil else { return }
-    var c = m.colori, fisso = Impostazioni(); fisso.modo = 1; fisso.luminosita = 220
-    for r in 0..<5 { for k in 0..<14 { c[r][k] = RGB(r: UInt8(255 - k * 15), g: UInt8(r * 40), b: UInt8(60 + k * 14)) } }
+    // Acquerello con W A S D sempre bianchi
+    var i = Impostazioni(), f = Modello.nessuno; Tema.tutti.first { $0.nome == "Acquerello" }!.cambia(&i)
+    for id in [16, 29, 30, 31] { f[id / 14] |= 1 << UInt16(id % 14) }
     m.imp.luminosita = 215; m.imp.luminositaEffetti = 255
-    m.temiMiei = [TemaPersonale(nome: "Tramonto", fisso, c)]
+    m.temiMiei = [TemaPersonale(nome: "Giochi", i, Array(repeating: Array(repeating: RGB(), count: 14), count: 5), f)]; m.ritrai()
+    if argomenti.contains("--mio") { DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { m.applica(m.temiMiei[0]) } }
     m.tastiSalvati = [TastiSalvati(nome: "Tutti i giorni", mappa: Modello.vuota, frecce: 0, filaInAlto: 0), TastiSalvati(nome: "Programmazione", mappa: Modello.vuota, frecce: 1, filaInAlto: 0)]
 }

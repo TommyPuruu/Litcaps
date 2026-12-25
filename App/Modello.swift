@@ -23,14 +23,20 @@ let tasti: [Tasto] = {
 @MainActor final class Modello: ObservableObject {
     enum Stato: Equatable { case cerco, assente, recupero, vecchia(String), pronta(String) }
     @Published var stato: Stato = .cerco
-    @Published var imp = Impostazioni() { didSet { if imp != oldValue { anteprima.imposta(imp, colori); anima(); if !carico { impDaInviare = true; invia() } } } }
-    @Published var colori = Array(repeating: Array(repeating: RGB(), count: 14), count: 5) { didSet { anteprima.imposta(imp, colori); anima() } }
+    @Published var imp = Impostazioni() { didSet { if imp != oldValue { mostra(); if !carico { impDaInviare = true; invia() } } } }
+    @Published var colori = Array(repeating: Array(repeating: RGB(), count: 14), count: 5) { didSet { mostra() } }
+    /// Tasti che tengono il loro colore qualunque sia l'effetto: per ogni riga, un bit per colonna.
+    @Published var fissi = Modello.nessuno { didSet { if fissi != oldValue { mostra(); if !carico { fissiDaInviare = true; invia() } } } }
+    nonisolated static let nessuno = [UInt16](repeating: 0, count: 5)
+    private func mostra() { anteprima.imposta(imp, colori, fissi); anima() }
     let anteprima = Anteprima()
     /// Per ogni tema, i colori veri dei 61 tasti in un istante dell'effetto.
     let miniature: [String: [Luce]]
     /// Temi creati dall'utente e quello in corso di modifica, con lo stato a cui tornare se si annulla.
     @Published var temiMiei: [TemaPersonale] = []
-    struct Bozza { let id: UUID?; var nome: String; let imp: Impostazioni, colori: [[RGB]] }
+    struct Ritratto { let tema: TemaPersonale, luci: [Luce] }
+    @Published var ritratti: [UUID: Ritratto] = [:]
+    struct Bozza { let id: UUID?; var nome: String; let imp: Impostazioni, colori: [[RGB]], fissi: [UInt16] }
     @Published var bozza: Bozza?
     @Published var daEliminare: TemaPersonale?
     @Published var erroreTemi: String?
@@ -39,7 +45,16 @@ let tasti: [Tasto] = {
     @Published var faseFirmware: FaseFirmware?
     var caricatore: Process?, annullato = false, attivita: NSObjectProtocol?
     /// Con il pennello attivo, clic e trascinamento sul disegno colorano i tasti.
-    var pennello: Bool { scheda == .temi ? bozza != nil : scheda == .luci && (1...2).contains(imp.modo) }
+    var pennello: Bool { scheda == .temi ? bozza != nil : scheda == .luci && ((1...2).contains(imp.modo) || scegliFissi) }
+    @Published var scegliFissi = false
+    /// Cosa fa il pennello: con "Colori dei tasti" si può solo colorare, con gli effetti animati solo fissare.
+    enum Azione { case colora, fissa, libera }
+    @Published var azione: Azione = .colora
+    var azioni: [Azione] { imp.modo == 1 || !conFissi ? [.colora] : imp.modo == 2 ? [.colora, .fissa, .libera] : [.fissa, .libera] }
+    var azioneVera: Azione { azioni.contains(azione) ? azione : azioni[0] }
+    /// I tasti fissi e gli effetti da qui in poi ci sono dal firmware 4.4.
+    nonisolated static let equalizzatore: UInt8 = 12
+    var conFissi: Bool { versioneTastiera.map { $0.compare("4.4", options: .numeric) != .orderedAscending } ?? true }
     /// Tasti personalizzati (0 = normale), come in remap.c.
     @Published private(set) var mappa = Array(repeating: Array(repeating: UInt16(0), count: 14), count: 5)
     @Published var daCambiare: Int?
@@ -66,7 +81,7 @@ let tasti: [Tasto] = {
 
     let coda = DispatchQueue(label: "litcaps.canale")
     private var canale: Canale?
-    private var carico = false, impDaInviare = false, righeDaInviare: Set<Int> = [], inCorso = false
+    private var carico = false, impDaInviare = false, fissiDaInviare = false, righeDaInviare: Set<Int> = [], inCorso = false
     private let simulatore: String?
     private var arrivi: IOHIDManager?, prossimo: DispatchWorkItem?, tentativi = 0
 
@@ -77,7 +92,7 @@ let tasti: [Tasto] = {
         self.archivio = archivio ?? (vero ? .accanto("Temi Litcaps.json") : .prova())
         archivioTasti = vero ? .accanto("Tasti Litcaps.json") : .prova()
         temiMiei = self.archivio.leggi(); tastiSalvati = archivioTasti.leggi()
-        let t0 = Date(); miniature = anteprima.miniature(); if argomenti.contains("--tempi") { print("miniature ms", Int(Date().timeIntervalSince(t0) * 1000)) }
+        let t0 = Date(); miniature = anteprima.miniature(); ritrai(); if argomenti.contains("--tempi") { print("miniature ms", Int(Date().timeIntervalSince(t0) * 1000)) }
         guard cerca else { return }
         ascolto = Ascolto(self)
         bloccoAttivo = NSEvent.modifierFlags.contains(.capsLock)
@@ -112,20 +127,21 @@ let tasti: [Tasto] = {
         inCorso = true
         let attuale = canale, sim = simulatore
         coda.async {
-            let esito: Result<(Canale, String, Impostazioni?, [[RGB]]?, [[UInt16]]?), Error> = Result {
-                if let c = attuale { return (c, try c.versione(), nil, nil, nil) }
+            let esito: Result<(Canale, String, Impostazioni?, [[RGB]]?, [[UInt16]]?, [UInt16]), Error> = Result {
+                if let c = attuale { return (c, try c.versione(), nil, nil, nil, []) }
                 let c = Canale(t: try sim.map { try TastieraFinta($0) } ?? TastieraUSB())
                 let v = try c.versione()
                 guard v.compare("4.2", options: .numeric) != .orderedAscending else { throw Errore.vecchia(v) }
-                return (c, v, try c.leggi(), try c.leggiTasti(), try c.leggiMappa())
+                return (c, v, try c.leggi(), try c.leggiTasti(), try c.leggiMappa(),
+                        v.compare("4.4", options: .numeric) == .orderedAscending ? Self.nessuno : try c.leggiFissi())
             }
             Task { @MainActor in
                 self.inCorso = false
                 switch esito {
-                case .success(let (c, v, i, k, p)):
+                case .success(let (c, v, i, k, p, f)):
                     if let p { self.mappa = p }
-                    if let i, let k { self.carico = true; self.imp = i; self.colori = k; self.carico = false
-                        self.impDaInviare = false; self.righeDaInviare = [] }
+                    if let i, let k { self.carico = true; self.imp = i; self.colori = k; self.fissi = f; self.carico = false
+                        self.impDaInviare = false; self.fissiDaInviare = false; self.righeDaInviare = [] }
                     self.canale = c; self.metti(.pronta(v)); self.invia()
                 case .failure(let e):
                     self.canale = nil
@@ -143,15 +159,16 @@ let tasti: [Tasto] = {
 
     /// Invia solo l'ultima versione di ciò che è cambiato: trascinare un cursore non intasa la tastiera.
     private func invia() {
-        guard let c = canale, !inCorso, caricatore == nil, impDaInviare || !righeDaInviare.isEmpty else { return }
+        guard let c = canale, !inCorso, caricatore == nil, impDaInviare || fissiDaInviare || !righeDaInviare.isEmpty else { return }
         inCorso = true
-        let i = impDaInviare ? imp : nil, righe = righeDaInviare.map { ($0, colori[$0]) }
-        impDaInviare = false; righeDaInviare = []
+        let i = impDaInviare ? imp : nil, righe = righeDaInviare.map { ($0, colori[$0]) }, f = fissiDaInviare && conFissi ? fissi : nil
+        impDaInviare = false; fissiDaInviare = false; righeDaInviare = []
         coda.async {
             var bene = true
             do {
                 if let i { try c.scrivi(i) }
                 for (r, k) in righe { try c.scriviRiga(r, k) }
+                if let f { try c.scriviFissi(f) }
             } catch { bene = false }
             let esito = bene
             Task { @MainActor in
@@ -165,8 +182,21 @@ let tasti: [Tasto] = {
         for r in 0..<5 where colori[r] != nuovi[r] { colori[r] = nuovi[r]; righeDaInviare.insert(r) }
         invia()
     }
-    func colora(_ c: RGB, _ quali: Set<Int>) {
+    func fisso(_ id: Int) -> Bool { fissi[id / 14] & (1 << UInt16(id % 14)) != 0 }
+    func pennella(_ quali: Set<Int>) {
+        switch azioneVera {
+        case .colora: colora(colore.rgb, quali)
+        case .fissa:
+            var f = fissi; for id in quali { f[id / 14] |= 1 << UInt16(id % 14) }
+            stendi(colore.rgb, quali); fissi = f; invia()
+        case .libera: var f = fissi; for id in quali { f[id / 14] &= ~(1 << UInt16(id % 14)) }; fissi = f
+        }
+    }
+    private func stendi(_ c: RGB, _ quali: Set<Int>) {
         for id in quali where colori[id / 14][id % 14] != c { colori[id / 14][id % 14] = c; righeDaInviare.insert(id / 14) }
+    }
+    func colora(_ c: RGB, _ quali: Set<Int>) {
+        stendi(c, quali)
         if imp.modo != 1 && imp.modo != 2 { imp.modo = 1 }
         invia()
     }
@@ -290,7 +320,7 @@ let tasti: [Tasto] = {
     func iniziali() {
         let nuovi = Impostazioni()
         imp = nuovi; for r in 0..<5 { colori[r] = Array(repeating: RGB(), count: 14); righeDaInviare.insert(r) }
-        bozza = nil; tastiOriginali(); invia()
+        fissi = Self.nessuno; bozza = nil; tastiOriginali(); invia()
     }
 }
 
@@ -313,28 +343,31 @@ struct Luce: Equatable {
     private var ultimo = 0.0
     init() { settings_defaults() }
 
-    func imposta(_ i: Impostazioni, _ colori: [[RGB]]) {
+    func imposta(_ i: Impostazioni, _ colori: [[RGB]], _ fissi: [UInt16] = Modello.nessuno) {
         i.byte.withUnsafeBytes { UnsafeMutableRawPointer(settings_raw()!).copyMemory(from: $0.baseAddress!, byteCount: MemoryLayout<settings_t>.size) }
         settings_sanitize()
         let c = colori.flatMap { $0.flatMap { [$0.r, $0.g, $0.b] } }
         c.withUnsafeBytes { UnsafeMutableRawPointer(key_colors_raw()!).copyMemory(from: $0.baseAddress!, byteCount: 5 * 14 * 3) }
+        fissi.withUnsafeBytes { UnsafeMutableRawPointer(key_fixed_raw()!).copyMemory(from: $0.baseAddress!, byteCount: 10) }
     }
     func miniature() -> [String: [Luce]] {
-        var tutte: [String: [Luce]] = [:]
-        let bianchi = Array(repeating: Array(repeating: RGB(), count: 14), count: 5), fermi = [UInt16](repeating: 0, count: 5)
-        for t in Tema.tutti {
-            var i = Impostazioni(); t.cambia(&i); i.luminosita = 220; i.luminositaEffetti = 255; i.avvio = 0
-            imposta(i, bianchi)
-            let solo = i.modo == 0
-            for n in 0..<420 {
-                if solo, n == 402 { fx_press(2, 6) }
-                fermi.withUnsafeBufferPointer { fx_frame(UInt32(n * 16), $0.baseAddress!, true, false) }
-                if n >= 300 { for r in 0..<5 { fx_render_row(UInt8(r)) } } // il fuoco cresce a ogni disegno
-            }
-            tutte[t.nome] = tasti.map(luce)
+        let bianchi = Array(repeating: Array(repeating: RGB(), count: 14), count: 5)
+        return Dictionary(uniqueKeysWithValues: Tema.tutti.map { t in var i = Impostazioni(); t.cambia(&i); return (t.nome, miniatura(i, bianchi, Modello.nessuno)) })
+    }
+    /// I colori veri dei tasti dopo qualche secondo di effetto. Lascia il motore sulle impostazioni iniziali.
+    func miniatura(_ imp: Impostazioni, _ colori: [[RGB]], _ fissi: [UInt16]) -> [Luce] {
+        if (1...2).contains(imp.modo) { return tasti.map { Luce(schermo: colori[$0.riga][$0.colonna]) } }
+        var i = imp; i.luminosita = 220; i.luminositaEffetti = 255; i.avvio = 0
+        imposta(i, colori, fissi)
+        let fermi = [UInt16](repeating: 0, count: 5), solo = i.modo == 0
+        for n in 0..<420 {
+            if solo, n == 402 { fx_press(2, 6) }
+            fermi.withUnsafeBufferPointer { fx_frame(UInt32(n * 16), $0.baseAddress!, true, false) }
+            // Il fuoco cresce a ogni disegno; agli altri basta l'ultimo
+            if n == 419 || i.modo == 9 && n >= 300 { for r in 0..<5 { fx_render_row(UInt8(r)) } }
         }
-        settings_defaults()
-        return tutte
+        defer { settings_defaults() }
+        return tasti.map(luce)
     }
     // Scritte bianche o nere: il passaggio dura un attimo e ha un margine, così non lampeggia a metà.
     private var scritte: [Int: (nera: Bool, da: Double, inizio: Date)] = [:]
