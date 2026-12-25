@@ -55,6 +55,11 @@ let tasti: [Tasto] = {
     /// I tasti fissi e gli effetti da qui in poi ci sono dal firmware 4.4.
     nonisolated static let equalizzatore: UInt8 = 12
     var conFissi: Bool { versioneTastiera.map { $0.compare("4.4", options: .numeric) != .orderedAscending } ?? true }
+    /// Gli effetti di scrittura dai fuochi d'artificio in poi ci sono dal firmware 4.5.
+    nonisolated static let fuochi: UInt8 = 8
+    var conFuochi: Bool { versioneTastiera.map { $0.compare("4.5", options: .numeric) != .orderedAscending } ?? true }
+    /// Le barre alte dell'equalizzatore ci sono dal firmware 4.6.
+    var conBarreAlte: Bool { versioneTastiera.map { $0.compare("4.6", options: .numeric) != .orderedAscending } ?? true }
     /// Tasti personalizzati (0 = normale), come in remap.c.
     @Published private(set) var mappa = Array(repeating: Array(repeating: UInt16(0), count: 14), count: 5)
     @Published var daCambiare: Int?

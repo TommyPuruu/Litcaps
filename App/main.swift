@@ -9,7 +9,7 @@ struct AppLitcaps: App {
     @StateObject private var m = Modello(simulatore: valore("--simula"))
     var body: some Scene {
         Window("Litcaps", id: "principale") { Finestra(m: m)
-            .onAppear { Delegato.modello = m; if argomenti.contains("--demo") { mostraEsempi(m) }; if let s = valore("--scheda").flatMap(Scheda.init(rawValue:)) { m.scheda = s }; if argomenti.contains("--attiva") { NSApp.activate() }; if argomenti.contains("--nascondi") { DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { NSApp.hide(nil) } }; if let n = valore("--tema").flatMap(Int.init), Tema.tutti.indices.contains(n) { DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { m.applica(Tema.tutti[n]) } }; if argomenti.contains("--prova-finestra") { provaFinestra(m) } } }.windowResizability(.contentSize).windowToolbarStyle(.unified)
+            .onAppear { Delegato.modello = m; if argomenti.contains("--demo") { mostraEsempi(m) }; if argomenti.contains("--chiudi") { DispatchQueue.main.asyncAfter(deadline: .now() + 3) { NSApp.windows.first { $0.isVisible }?.performClose(nil) } }; if let s = valore("--scheda").flatMap(Scheda.init(rawValue:)) { m.scheda = s }; if argomenti.contains("--attiva") { NSApp.activate() }; if argomenti.contains("--nascondi") { DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { NSApp.hide(nil) } }; if let n = valore("--tema").flatMap(Int.init), Tema.tutti.indices.contains(n) { DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { m.applica(Tema.tutti[n]) } }; if argomenti.contains("--prova-finestra") { provaFinestra(m) } } }.windowResizability(.contentSize).windowToolbarStyle(.unified)
             .commands {
                 CommandGroup(replacing: .newItem) {}
                 CommandGroup(replacing: .sidebar) {}

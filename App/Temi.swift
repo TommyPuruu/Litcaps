@@ -16,13 +16,14 @@ struct Tema: Identifiable {
         Tema(nome: "Purple Moon") { $0.modo = 11; $0.dueColori = 1; $0.coloreA = RGB(r: 170, g: 30, b: 255); $0.coloreB = RGB(r: 50, g: 0, b: 190); $0.velocita = 60; $0.larghezza = 120; $0.scrittura = 2; $0.tipoColore = 0; $0.coloreScrittura = RGB(r: 225, g: 170, b: 255); $0.velocitaScrittura = 100; $0.grandezza = 100; $0.durata = 180; $0.avvio = 3; $0.tipoAvvio = 0; $0.velocitaAvvio = 110 },
         Tema(nome: "Aurora") { $0.modo = 6; $0.dueColori = 1; $0.coloreA = RGB(r: 0, g: 255, b: 110); $0.coloreB = RGB(r: 90, g: 0, b: 255); $0.velocita = 40; $0.larghezza = 170; $0.scrittura = 1; $0.tipoColore = 0; $0.coloreScrittura = RGB(); $0.durata = 170 },
         Tema(nome: "Oceano") { $0.modo = 4; $0.dueColori = 1; $0.coloreA = RGB(r: 0, g: 200, b: 255); $0.coloreB = RGB(r: 0, g: 10, b: 120); $0.direzione = 0; $0.velocita = 50; $0.larghezza = 160; $0.scrittura = 2; $0.tipoColore = 0; $0.coloreScrittura = RGB(); $0.velocitaScrittura = 110; $0.grandezza = 90; $0.durata = 180 },
-        Tema(nome: "Equalizzatore") { $0.modo = 12; $0.dueColori = 0; $0.direzione = 0; $0.velocita = 128; $0.scrittura = 0 },
-        Tema(nome: "Equalizzatore neon") { $0.modo = 12; $0.dueColori = 1; $0.coloreA = RGB(r: 0, g: 200, b: 255); $0.coloreB = RGB(r: 255, g: 0, b: 170); $0.direzione = 0; $0.velocita = 128; $0.scrittura = 0 },
+        Tema(nome: "Equalizzatore") { $0.modo = 12; $0.dueColori = 0; $0.direzione = 0; $0.larghezza = 128; $0.velocita = 128; $0.scrittura = 0 },
+        Tema(nome: "Equalizzatore neon") { $0.modo = 12; $0.dueColori = 1; $0.coloreA = RGB(r: 0, g: 200, b: 255); $0.coloreB = RGB(r: 255, g: 0, b: 170); $0.direzione = 0; $0.larghezza = 128; $0.velocita = 128; $0.scrittura = 0 },
         Tema(nome: "Acquerello") { $0.modo = 13; $0.dueColori = 0; $0.velocita = 70; $0.larghezza = 130; $0.scrittura = 1; $0.tipoColore = 0; $0.coloreScrittura = RGB(); $0.durata = 180 },
         Tema(nome: "Gemme") { $0.modo = 14; $0.dueColori = 0; $0.velocita = 90; $0.larghezza = 120; $0.scrittura = 1; $0.tipoColore = 0; $0.coloreScrittura = RGB(); $0.durata = 170 },
         Tema(nome: "Vortici") { $0.modo = 15; $0.dueColori = 0; $0.direzione = 0; $0.velocita = 100; $0.larghezza = 200; $0.scrittura = 2; $0.tipoColore = 0; $0.coloreScrittura = RGB(); $0.velocitaScrittura = 130; $0.grandezza = 60; $0.durata = 180 },
         Tema(nome: "Cerchi") { $0.modo = 16; $0.dueColori = 0; $0.velocita = 90; $0.larghezza = 130; $0.scrittura = 2; $0.tipoColore = 1; $0.velocitaScrittura = 90; $0.grandezza = 120; $0.durata = 190 },
         Tema(nome: "Camino") { $0.modo = 9; $0.dueColori = 0; $0.velocita = 110; $0.larghezza = 150; $0.scrittura = 3; $0.tipoColore = 0; $0.coloreScrittura = RGB(r: 255, g: 120, b: 0); $0.velocitaScrittura = 50; $0.grandezza = 160; $0.durata = 170 },
+        Tema(nome: "Fiamma viola") { $0.modo = 9; $0.dueColori = 1; $0.coloreA = RGB(r: 100, g: 0, b: 255); $0.coloreB = RGB(r: 255, g: 40, b: 200); $0.velocita = 100; $0.larghezza = 170; $0.scrittura = 3; $0.tipoColore = 0; $0.coloreScrittura = RGB(r: 235, g: 170, b: 255); $0.velocitaScrittura = 50; $0.grandezza = 160; $0.durata = 170 },
         Tema(nome: "Pioggia verde") { $0.modo = 7; $0.dueColori = 1; $0.coloreA = RGB(r: 0, g: 255, b: 40); $0.coloreB = RGB(r: 0, g: 6, b: 0); $0.direzione = 2; $0.velocita = 90; $0.larghezza = 150; $0.scrittura = 1; $0.tipoColore = 0; $0.coloreScrittura = RGB(r: 200, g: 255, b: 200); $0.durata = 150 },
         Tema(nome: "Notte stellata") { $0.modo = 8; $0.dueColori = 1; $0.coloreA = RGB(r: 255, g: 240, b: 200); $0.coloreB = RGB(r: 0, g: 4, b: 40); $0.velocita = 60; $0.larghezza = 90; $0.scrittura = 2; $0.tipoColore = 0; $0.coloreScrittura = RGB(r: 120, g: 160, b: 255); $0.velocitaScrittura = 90; $0.grandezza = 70; $0.durata = 180 },
         Tema(nome: "Festa") { $0.modo = 5; $0.dueColori = 0; $0.direzione = 0; $0.velocita = 120; $0.larghezza = 200; $0.scrittura = 3; $0.tipoColore = 1; $0.velocitaScrittura = 140; $0.grandezza = 80; $0.durata = 150 },
@@ -89,7 +90,7 @@ extension Modello {
     }
     /// Con un firmware vecchio i nuovi effetti non esistono: si propone l'aggiornamento.
     private func puo(_ i: Impostazioni, _ f: [UInt16]) -> Bool {
-        if conFissi || i.modo < Self.equalizzatore && f == Self.nessuno { return true }
+        if (conFissi || i.modo < Self.equalizzatore && f == Self.nessuno) && (conFuochi || i.scrittura < Self.fuochi) { return true }
         faseFirmware = .scelta; return false
     }
     private func illumina(_ i: inout Impostazioni) { if i.modo != 0, i.luminosita < 40 { i.luminosita = 80 } }

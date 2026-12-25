@@ -192,6 +192,10 @@ void settings_sanitize(void) {
 }
 
 /* ---- Eventi ---- */
+/* Effetti che partono dal punto premuto e si muovono */
+static bool from_presses(uint8_t fx) {
+    return (fx >= TYPING_RIPPLE && fx <= TYPING_LASER) || fx >= TYPING_FIREWORK;
+}
 void fx_press(uint8_t row, uint8_t col) {
     if (row >= FX_ROWS || col >= FX_COLS) return;
     uint8_t led = (uint8_t)(col + 1U);
@@ -201,7 +205,7 @@ void fx_press(uint8_t row, uint8_t col) {
     if (g_cfg.typing == TYPING_HEATMAP) {
         g_usage[row][col] = clamp8((uint32_t)g_usage[row][col] + 24U + g_cfg.typing_size / 2U);
     }
-    if (g_cfg.typing < TYPING_RIPPLE || g_cfg.typing > TYPING_LASER) return;
+    if (!from_presses(g_cfg.typing)) return;
     press_t *p = &g_press[g_next_press];
     p->row = row; p->col = col;
     p->x = g_x[row][led];
@@ -216,20 +220,29 @@ void fx_press(uint8_t row, uint8_t col) {
 static void eq_step(void) {
     /* Tre animazioni che si alternano. In tutte ogni barra si muove per conto suo, come con la musica:
      * ritmo con i bassi in primo piano, barre che oscillano ognuna a un tempo diverso, colpi che si spostano */
+    uint8_t style = (g_cfg.width < EQ_STYLE_COUNT) ? g_cfg.width : EQ_MIXED;
     uint8_t scene = (uint8_t)((g_ph >> 16) % 3U), t = (uint8_t)(g_ph >> 5);
+    if (style == EQ_SLOW) { scene = 1U; t = (uint8_t)(g_ph >> 8); }
+    if (style == EQ_FAST || style == EQ_LOW || style == EQ_HIGH) scene = 2U;
+    if (style == EQ_BASS) scene = 0U;
+    if (style == EQ_WAVE) { scene = 3U; t = (uint8_t)(g_ph >> 6); }
     uint16_t before = g_eq_beat;
-    g_eq_beat = (uint16_t)(g_eq_beat + 4U + g_cfg.speed);
+    g_eq_beat = (uint16_t)(g_eq_beat + (4U + g_cfg.speed) * ((style == EQ_FAST) ? 2U : 1U));
     bool beat = (before >> 12) != (g_eq_beat >> 12), half = (before >> 11) != (g_eq_beat >> 11);
     for (uint8_t b = 0; b < EQ_BANDS; b++) {
         uint8_t *v = &g_eq_target[b];
         if (scene == 1U) *v = (uint8_t)(30U + scale8(wave8((uint8_t)(t * (1U + (b * 5U & 3U)) + b * 89U)), 215));
         else if (scene == 2U && half) *v = (uint8_t)(25U + scale8(rnd8(), (uint8_t)(90U + wave8((uint8_t)(b * 18U - (uint8_t)(g_ph >> 8))) / 2U)) + ((b ^ (g_eq_beat >> 11)) & 1U) * 25U);
         else if (scene == 0U && (b < 4U ? beat : half)) *v = (b < 4U) ? (uint8_t)(160U + rnd8() % 90U) : (uint8_t)(190U - b * 9U + rnd8() % 60U - rnd8() / 3U);
+        else if (scene == 3U) *v = (uint8_t)(25U + scale8(wave8((uint8_t)(b * 23U - t)), 225));
         else *v = (uint8_t)(*v - *v / 16U);
     }
-    uint8_t fall = (uint8_t)(3U + g_cfg.speed / 24U);
+    uint8_t fall = (uint8_t)((3U + g_cfg.speed / 24U) * ((style == EQ_FAST) ? 3U : 1U));
     for (uint8_t b = 0; b < EQ_BANDS; b++) {
         uint8_t want = g_eq_target[b], now = g_eq_level[b];
+        if (style == EQ_LOW) want = (uint8_t)(want * 5U / 8U);             /* al massimo le due file in basso */
+        if (style == EQ_HIGH) want = (uint8_t)(135U + want * 15U / 32U);   /* sempre almeno a meta', spesso in cima */
+        if (style == EQ_BASS && b >= 4U) want = (uint8_t)(want / 2U);      /* spiccano le barre a sinistra */
         if (want >= now) now = (uint8_t)(now + (want - now + 1U) / 2U);
         else now = (now - want > fall) ? (uint8_t)(now - fall) : want;
         g_eq_level[b] = now;
@@ -296,7 +309,11 @@ void fx_frame(uint32_t now_ms, const uint16_t rows[FX_ROWS], bool usb_ready, boo
         press_t *p = &g_press[i];
         if (!p->life) continue;
         uint32_t age = (uint32_t)p->age + 128U + g_cfg.typing_speed * 10U;
-        p->age = (age > 0xFF00U) ? 0xFF00U : (uint16_t)age;
+        /* Vortice, fulmine e scintille girano finche' si vedono; gli altri finiscono uscendo dalla tastiera */
+        bool loops = g_cfg.typing >= TYPING_SWIRL && g_cfg.typing <= TYPING_SPARKS;
+        bool out = age > 0xFF00U && !loops;
+        p->age = out ? 0xFF00U : (uint16_t)age;
+        if (out && g_cfg.typing >= TYPING_FIREWORK) { p->life = (p->life > 16U) ? (uint8_t)(p->life - 16U) : 0U; continue; }
         /* La croce resta accesa finche' il tasto e' premuto */
         if (g_cfg.typing == TYPING_CROSS && (rows[p->row] & (1U << p->col))) continue;
         p->life = (p->life > dec) ? (uint8_t)(p->life - dec) : 0U;
@@ -516,6 +533,87 @@ static void typing_color(uint8_t hue, uint8_t spread, uint8_t c[3]) {
     }
 }
 
+/* Quanto resta di 255 a distanza d, se la luce finisce a (spessore << s) */
+static uint8_t fade_at(uint16_t d, uint8_t s) {
+    uint32_t k = ((uint32_t)d * g_edge_inv) >> (8U + s);
+    return (k < 255U) ? (uint8_t)(255U - k) : 0U;
+}
+static void burst(const press_t *p, uint8_t r, uint8_t led, uint16_t out[3]) {
+    uint8_t x = g_x[r][led], y = (uint8_t)(r * 16U), c[3];
+    uint8_t dx = absdiff(x, p->x), age = (uint8_t)(p->age >> 8);
+    uint8_t d = dist(dx, absdiff(y, p->y)), v = 0, hue = p->hue;
+    int16_t sx = (int16_t)(x - p->x), sy = (int16_t)(y - p->y);
+
+    switch (g_cfg.typing) {
+    case TYPING_FIREWORK: { /* otto scintille che si allontanano, ognuna con la sua scia */
+        if (d < 8U) { v = (uint8_t)(255U - age * 3U / 4U); break; } /* il lampo dello scoppio */
+        if (d > age) return;
+        v = fade_at((uint16_t)(age - d), 2);
+        if (!v) return;
+        uint8_t a = (uint8_t)(angle8(sx, sy) + p->hue), off = a & 31U;
+        if (off > 16U) off = (uint8_t)(32U - off);
+        uint16_t side = (uint16_t)(off * d);
+        if (side >= 680U) return;
+        v = scale8(v, (uint8_t)(255U - side * 3U / 8U));
+        hue = (uint8_t)(hue + (uint8_t)(a + 16U) / 32U * 32U);
+        break;
+    }
+    case TYPING_WATER: { /* tre cerchi, uno dentro l'altro, sempre piu' deboli */
+        if (d > (uint16_t)(age + g_edge)) return;
+        uint16_t behind = (uint16_t)(age + g_edge - d), step = (uint16_t)(g_edge * 3U);
+        uint8_t n = 0;
+        while (behind >= step) { behind = (uint16_t)(behind - step); if (++n > 2U) return; }
+        uint8_t gap = clamp8((behind > g_edge) ? (uint32_t)(behind - g_edge) : (uint32_t)(g_edge - behind));
+        v = (uint8_t)(fade_at(gap, 0) >> n);
+        break;
+    }
+    case TYPING_SWIRL: { /* due braccia che girano attorno al tasto */
+        if (d < 8U) { v = 255; break; }
+        uint8_t near = fade_at(d, 2);
+        if (!near) return;
+        v = wave8((uint8_t)(angle8(sx, sy) * 2U + d * 2U - age * 3U));
+        v = scale8(scale8(v, v), near);
+        hue = (uint8_t)(hue + d);
+        break;
+    }
+    case TYPING_BOLT: { /* una saetta che salta da una riga all'altra e cambia strada */
+        if (d > age * 4U) return;
+        uint8_t step = (uint8_t)((dx + 8U) >> 4), row = p->row;
+        uint8_t h = (uint8_t)(step * 73U + p->hue * 31U + (age >> 5) * 151U + ((x > p->x) ? 57U : 0U));
+        h = (uint8_t)(h ^ (h >> 4));
+        if (step && (h & 3U) == 1U) row = row ? (uint8_t)(row - 1U) : 1U;
+        if (step && (h & 3U) == 2U) row = (row < FX_ROWS - 1U) ? (uint8_t)(row + 1U) : (uint8_t)(FX_ROWS - 2U);
+        uint8_t rows = absdiff(r, row);
+        if (rows > 1U) return;
+        v = rows ? (uint8_t)(g_cfg.typing_size / 3U) : (uint8_t)(255U - (h >> 3));
+        break;
+    }
+    case TYPING_SPARKS: { /* i tasti attorno luccicano, ognuno al suo momento */
+        if (d < 8U) { v = 255; break; }
+        uint8_t near = fade_at(d, 2);
+        if (!near) return;
+        uint8_t h = (uint8_t)(led * 73U + r * 151U + p->hue);
+        h = (uint8_t)((h ^ (h >> 3)) * 29U);
+        v = wave8((uint8_t)(h + age * 2U));
+        v = scale8(scale8(v, v), near);
+        hue = (uint8_t)(hue + (h >> 2));
+        break;
+    }
+    default: { /* Prisma: un cerchio che si allarga con tutto l'arcobaleno dentro */
+        if (d > age) return;
+        v = scale8(fade_at((uint16_t)(age - d), 2), p->life);
+        if (!v) return;
+        fx_hsv((uint8_t)(p->hue + (((uint32_t)(age - d) * g_edge_inv) >> 10)), 255, 255, c);
+        blend(out, c, v);
+        return;
+    }
+    }
+    v = scale8(v, p->life);
+    if (!v) return;
+    typing_color(hue, (uint8_t)(d * 2U + hue - p->hue), c);
+    blend(out, c, v);
+}
+
 static void typing(uint8_t r, uint8_t led, uint8_t col, uint16_t out[3]) {
     static const uint8_t black[3] = { 0, 0, 0 };
     uint8_t x = g_x[r][led], y = (uint8_t)(r * 16U), c[3];
@@ -537,10 +635,11 @@ static void typing(uint8_t r, uint8_t led, uint8_t col, uint16_t out[3]) {
         blend(out, c, clamp8(u * 4U));
         return;
     }
-    if (fx < TYPING_RIPPLE || fx > TYPING_LASER) return;
+    if (!from_presses(fx)) return;
     for (uint8_t i = 0; i < PRESSES; i++) {
         const press_t *p = &g_press[i];
         if (!p->life) continue;
+        if (fx >= TYPING_FIREWORK) { burst(p, r, led, out); continue; }
         uint8_t dx = absdiff(x, p->x), dy = absdiff(y, p->y), age = (uint8_t)(p->age >> 8), d;
         if (fx == TYPING_LASER) { if (dy) continue; d = dx; }
         else if (fx == TYPING_CROSS) { if (dy && dx > 9U) continue; d = dy ? dy : dx; }

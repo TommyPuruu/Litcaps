@@ -69,7 +69,7 @@ struct Finestra: View {
     }
     private var stato: String {
         switch m.stato {
-        case .pronta(let v): v.compare("4.4", options: .numeric) == .orderedAscending ? "SK61 collegata. È disponibile un aggiornamento del firmware" : "SK61 collegata"
+        case .pronta(let v): v.compare("4.6", options: .numeric) == .orderedAscending ? "SK61 collegata. È disponibile un aggiornamento del firmware" : "SK61 collegata"
         case .cerco: "Ricerca della SK61…"
         case .assente: "SK61 non collegata"
         case .recupero: "SK61 in modalità di recupero"
@@ -206,7 +206,9 @@ struct Pannello: View {
         let modo = m.imp.modo
         if tema, !(1...2).contains(modo) { Section("Tasti a colore fisso") { Pennello(m: m) } }
         Section {
-            Picker("Effetto", selection: $m.imp.modo) {
+            Picker("Effetto", selection: Binding(get: { modo }, set: { n in // nell'equalizzatore la larghezza dice lo stile
+                var i = m.imp; if n != modo, n == Modello.equalizzatore || modo == Modello.equalizzatore { i.larghezza = 128 }; i.modo = n; m.imp = i
+            })) {
                 voci(["Spento", "Colori dei tasti", "Respiro", "Ciclo di colori", "Onda", "Spirale", "Plasma", "Pioggia", "Stelle", "Fuoco", "Cometa", "Luna"] + (m.conFissi ? ["Equalizzatore", "Acquerello", "Gemme", "Vortici", "Cerchi"] : []))
             }
             if modo != 0 || m.fissi != Modello.nessuno { cursore("Luminosità", $m.imp.luminosita) }
@@ -214,7 +216,9 @@ struct Pannello: View {
             if let n = [4: "Larghezza", 5: "Larghezza", 6: "Grandezza", 7: "Scia", 8: "Quantità", 9: "Altezza", 10: "Scia", 11: "Grandezza della luna", 13: "Grandezza", 14: "Tempo su un colore", 15: "Larghezza", 16: "Spessore"][Int(modo)] { cursore(n, $m.imp.larghezza) }
             switch modo {
             case 4: Picker("Direzione", selection: $m.imp.direzione) { voci(["Destra", "Sinistra", "Basso", "Alto", "Dal centro", "Verso il centro"]) }
-            case 12: Picker("Barre", selection: Binding(get: { m.imp.direzione > 2 ? UInt8(0) : m.imp.direzione }, set: { m.imp.direzione = $0 })) { voci(["Dal basso", "Dal centro", "A specchio"]) }
+            case 12:
+                if m.conFuochi { Picker("Stile", selection: Binding(get: { m.imp.larghezza > (m.conBarreAlte ? 6 : 5) ? UInt8(0) : m.imp.larghezza }, set: { m.imp.larghezza = $0 })) { voci(["Misto", "Lento", "Veloce", "Barre basse", "Bassi forti", "Onda"] + (m.conBarreAlte ? ["Barre alte"] : [])) } }
+                Picker("Barre", selection: Binding(get: { m.imp.direzione > 2 ? UInt8(0) : m.imp.direzione }, set: { m.imp.direzione = $0 })) { voci(["Dal basso", "Dal centro", "A specchio"]) }
             case 5, 15: Picker("Direzione", selection: Binding(get: { m.imp.direzione & 1 }, set: { m.imp.direzione = $0 })) { voci(["Oraria", "Antioraria"]) }
             case 7: Picker("Direzione", selection: Binding(get: { m.imp.direzione == 3 ? UInt8(3) : 2 }, set: { m.imp.direzione = $0 })) { Text("Basso").tag(UInt8(2)); Text("Alto").tag(UInt8(3)) }
             default: EmptyView()
@@ -243,21 +247,33 @@ struct Pannello: View {
     @ViewBuilder private var scrittura: some View {
         let e = m.imp.scrittura
         Section {
-            Picker("Effetto", selection: $m.imp.scrittura) { voci(["Nessuno", "Luce", "Onda", "Macchia", "Croce", "Laser", "Mappa di calore", "Ombra"]) }
+            Picker("Effetto", selection: $m.imp.scrittura) { voci(["Nessuno", "Luce", "Onda", "Macchia", "Croce", "Laser", "Mappa di calore", "Ombra"] + (m.conFuochi ? ["Fuochi d'artificio", "Cerchi nell'acqua", "Vortice", "Fulmine", "Scintille", "Prisma"] : [])) }
             if e != 0 {
                 if e != 7 { cursore("Luminosità", $m.imp.luminositaEffetti) }
-                if (2...5).contains(e) { cursore("Velocità", $m.imp.velocitaScrittura) }
-                if (2...6).contains(e) { cursore(e == 6 ? "Intensità" : e == 2 || e == 5 ? "Spessore" : "Sfumatura", $m.imp.grandezza) }
+                if (2...5).contains(e) || e >= Modello.fuochi { cursore("Velocità", $m.imp.velocitaScrittura) }
+                if (2...6).contains(e) || e >= Modello.fuochi { cursore(nomeGrandezza(e), $m.imp.grandezza) }
                 cursore("Durata", $m.imp.durata)
             }
         }
-        if e != 0 && e != 7 {
+        if e != 0 && e != 7 && e != 13 { // il Prisma ha già tutti i colori
             Section {
                 Picker("Colore", selection: Binding(get: { e == 6 ? min(1, m.imp.tipoColore) : m.imp.tipoColore }, set: { m.imp.tipoColore = $0 })) {
                     voci(e == 6 ? ["Personalizzato", "Dal blu al rosso"] : ["Personalizzato", "Casuale", "Arcobaleno"])
                 }
                 if m.imp.tipoColore == 0 { ColorPicker("Tinta", selection: colore(\.coloreScrittura), supportsOpacity: false) }
             }
+        }
+    }
+
+    private func nomeGrandezza(_ e: UInt8) -> String {
+        switch e {
+        case 2, 5, 9: "Spessore"
+        case 6: "Intensità"
+        case 8: "Scia"
+        case 10, 12: "Grandezza"
+        case 11: "Alone"
+        case 13: "Larghezza"
+        default: "Sfumatura"
         }
     }
 

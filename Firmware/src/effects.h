@@ -15,7 +15,8 @@ enum { RGB_OFF, RGB_KEYS, RGB_BREATHING, RGB_CYCLE, RGB_WAVE, RGB_SPIRAL, RGB_PL
        RGB_WATERCOLOR, RGB_GEMS, RGB_VORTEX, RGB_RINGS, RGB_MODE_COUNT };
 /* Effetto quando si scrive, sopra la luce di fondo */
 enum { TYPING_NONE, TYPING_GLOW, TYPING_RIPPLE, TYPING_SPLASH, TYPING_CROSS, TYPING_LASER,
-       TYPING_HEATMAP, TYPING_DARK, TYPING_COUNT };
+       TYPING_HEATMAP, TYPING_DARK,
+       TYPING_FIREWORK, TYPING_WATER, TYPING_SWIRL, TYPING_BOLT, TYPING_SPARKS, TYPING_PRISM, TYPING_COUNT };
 enum { COLOR_FIXED, COLOR_RANDOM, COLOR_RAINBOW, COLOR_COUNT };
 /* Animazione di avvio */
 enum { START_NONE, START_FADE, START_SWEEP, START_CENTER, START_RAINBOW, START_POP, START_WIPE, START_COUNT };
@@ -28,6 +29,8 @@ enum { DIR_RIGHT, DIR_LEFT, DIR_DOWN, DIR_UP, DIR_OUT, DIR_IN, DIR_COUNT };
 /* Equalizzatore: la stessa impostazione dice da dove partono le barre */
 enum { EQ_BOTTOM, EQ_CENTER, EQ_MIRROR };
 #define EQ_BANDS 14
+/* Stile, nel byte "width": ogni altro valore vale EQ_MIXED */
+enum { EQ_MIXED, EQ_SLOW, EQ_FAST, EQ_LOW, EQ_BASS, EQ_WAVE, EQ_HIGH, EQ_STYLE_COUNT };
 /* Fila in alto: normale, invertita con i simboli su Shift, sempre invertita */
 enum { TOP_NORMAL, TOP_SWAP, TOP_SWAP_ALWAYS, TOP_COUNT };
 

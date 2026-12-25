@@ -8,7 +8,7 @@ import SwiftUI
     _ = NSApplication.shared; setvbuf(stdout, nil, _IONBF, 0)
     guard let s = valore("--simula"), let diretto = try? Canale(t: TastieraFinta(s)) else { print("serve --simula"); return 1 }
     do {
-        T(try diretto.versione() == "4.4", "versione letta")
+        T(try diretto.versione() == "4.6", "versione letta")
         T(try diretto.leggi() == Impostazioni(), "impostazioni iniziali uguali nell'app e nel firmware")
         var i = Impostazioni(); i.modo = 4; i.luminosita = 200; i.velocita = 7; i.scrittura = 2; i.coloreScrittura = RGB(r: 1, g: 2, b: 3)
         i.coloreBlocco = RGB(r: 250, g: 5, b: 6); i.avvio = 5; i.avvioRisveglio = 1; i.filaInAlto = 2; i.attesaBlocco = 40; i.luminositaEffetti = 17
@@ -124,6 +124,11 @@ import SwiftUI
     scorri(15)
     T(m.pressioni.count == 1 && m.premuto(tastoA, Date()) && blu(tastoA) > 0.99 && blu(tastoL) == 0, "tasto tenuto: resta illuminato, gli altri no")
     _ = a.gestisci(evento(.keyUp, 0)); scorri(12); T(!m.premuto(tastoA, Date()) && blu(tastoA) > 0.05 && blu(tastoA) < 0.98, "rilasciato: sfuma")
+    do { // effetti di scrittura nuovi: solo con il firmware che li ha
+        let v = m.stato, i = m.imp; m.stato = .pronta("4.4"); T(!m.conFuochi && m.conFissi, "con il firmware 4.4 gli effetti nuovi non si propongono")
+        var tema = i; tema.scrittura = 8; let p = TemaPersonale(nome: "x", tema, m.colori, Modello.nessuno); m.applica(p)
+        T(m.imp.scrittura != 8 && m.faseFirmware == .scelta, "tema con un effetto nuovo: propone l'aggiornamento"); m.faseFirmware = nil; m.stato = v; m.imp = i; T(m.conFuochi, "con il 4.5 ci sono")
+    }
     m.imp.scrittura = 2; m.imp.durata = 220; _ = a.gestisci(evento(.keyDown, 0)); _ = a.gestisci(evento(.keyUp, 0)); var onda = false
     for _ in 0..<60 { scorri(1); if blu(tastoL) > 0.05 { onda = true } }; T(onda, "l'onda parte da A e arriva a L")
     _ = a.gestisci(evento(.flagsChanged, 56, 0x20002)); T(m.premuto(tasti.first { $0.riga == 3 && $0.colonna == 0 }!, Date().addingTimeInterval(1)), "Shift sinistro")
@@ -167,7 +172,7 @@ import SwiftUI
 /// Disegna la finestra vera, con barra laterale e barra strumenti, in chiaro e in scuro.
 @MainActor func foto(_ cartella: String) {
     let app = NSApplication.shared; app.setActivationPolicy(.accessory)
-    let m = Modello(cerca: false); m.stato = .pronta("4.4"); m.imp.luminosita = 200; m.imp.luminositaEffetti = 255
+    let m = Modello(cerca: false); m.stato = .pronta("4.6"); m.imp.luminosita = 200; m.imp.luminositaEffetti = 255
     let w = NSWindow(contentViewController: NSHostingController(rootView: Finestra(m: m)))
     w.styleMask = [.titled, .closable, .miniaturizable, .fullSizeContentView]; w.toolbarStyle = .unified; w.setFrameOrigin(NSPoint(x: 60, y: 60)); w.orderFrontRegardless()
     func aspetta(_ s: Double) { let f = Date().addingTimeInterval(s); while Date() < f { if let e = app.nextEvent(matching: .any, until: Date().addingTimeInterval(0.02), inMode: .default, dequeue: true) { app.sendEvent(e) } } }
@@ -181,6 +186,9 @@ import SwiftUI
     scatta("1", .temi); scatta("2", .luci, scuro: false)
     scatta("3", .luci) { m.imp.modo = 9; m.imp.coloreA = RGB(r: 255, g: 0, b: 0); m.imp.coloreB = RGB(r: 0, g: 0, b: 255) }
     scatta("4", .scrittura, scuro: false) { m.applica(Tema.tutti[1]) }
+    scatta("4c", .temi) { m.applica(Tema.tutti.first { $0.nome == "Fiamma viola" }!) }
+    scatta("4d", .luci) { m.applica(Tema.tutti[4]); m.imp.larghezza = 6 }
+    scatta("4b", .scrittura) { m.imp.scrittura = 8; m.imp.tipoColore = 1 }
     scatta("5", .avvio) { m.imp.tipoAvvio = 2 }
     scatta("6", .tasti, scuro: false) { m.imp.frecce = 0; m.daCambiare = nil }
     scatta("7", .tasti) { m.imp.frecce = 1; m.daCambiare = 29; m.nuovo = "<" }

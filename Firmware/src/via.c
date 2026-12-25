@@ -82,8 +82,8 @@ void via_process_packet(uint8_t data[RAW_EPSIZE]) {
         data[5] = (uint8_t)up;
     } else if (cmd == CMD_INFO && arg == 0x04) {
         data[1] = arg;
-        data[4] = 4; /* versione 4.4 */
-        data[5] = 4;
+        data[4] = 4; /* versione 4.6 */
+        data[5] = 6;
     } else if (cmd == CMD_BOOTLOADER) {
         if (unlock_keys_held()) {
             storage_flush_if_dirty();

@@ -95,6 +95,8 @@ extension Modello {
         if Self.modello?.faseFirmware?.delicato == true { NSSound.beep(); return .terminateCancel }
         Self.modello?.annullaFirmware(); return .terminateNow
     }
+    /// Chiusa la finestra l'app finisce: niente resta in background. Gli effetti girano nella tastiera.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
     func applicationWillTerminate(_ n: Notification) { Cartella.pulisci() }
 }
 
